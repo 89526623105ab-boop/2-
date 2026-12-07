@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Космический уклонист</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0b0f19;
+      color: #ffffff;
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      user-select: none;
+    }
+    h1 {
+      font-size: 1.4rem;
+      margin-bottom: 10px;
+      letter-spacing: 1px;
+      color: #7dd3fc;
+    }
+    canvas {
+      background: radial-gradient(circle at center, #162038 0%, #090d16 100%);
+      border: 2px solid #334155;
+      border-radius: 10px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+      max-width: 95vw;
+    }
+    .hint {
+      margin-top: 12px;
+      font-size: 0.9rem;
+      color: #94a3b8;
+    }
+  </style>
+</head>
+<body>
+  <h1>КОСМИЧЕСКИЙ УКЛОНИСТ</h1>
+  <canvas id="game" width="420" height="600"></canvas>
+  <div class="hint">Управление: ← → или A / D • Рестарт: Пробел</div>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+
+    let player, meteors, score, bestScore, speed, spawnTimer, gameOver;
+    const keys = {};
+
+    bestScore = Number(localStorage.getItem('space_dodger_best') || 0);
+
+    function init() {
+      player = { x: canvas.width / 2 - 18, y: canvas.height - 65, w: 36, h: 36, vx: 6 };
+      meteors = [];
+      score = 0;
+      speed = 3.2;
+      spawnTimer = 0;
+      gameOver = false;
+    }
+
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if (gameOver && e.code === 'Space') init();
+    });
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+    function spawnMeteor() {
+      const size = 22 + Math.random() * 28;
+      meteors.push({
+        x: Math.random() * (canvas.width - size),
+        y: -size,
+        size,
+        vy: speed + Math.random() * 2
+      });
+    }
+
+    function isColliding(a, b) {
+      return (
+        a.x < b.x + b.size - 4 &&
+        a.x + a.w > b.x + 4 &&
+        a.y < b.y + b.size - 4 &&
+        a.y + a.h > b.y + 4
+      );
+    }
+
+    function update() {
+      if (gameOver) return;
+
+      if (keys['ArrowLeft'] || keys['KeyA']) player.x -= player.vx;
+      if (keys['ArrowRight'] || keys['KeyD']) player.x += player.vx;
+
+      player.x = Math.max(0, Math.min(canvas.width - player.w, player.x));
+
+      spawnTimer++;
+      const spawnRate = Math.max(16, 42 - Math.floor(score / 8));
+      if (spawnTimer >= spawnRate) {
+        spawnMeteor();
+        spawnTimer = 0;
+      }
+
+      for (let i = meteors.length - 1; i >= 0; i--) {
+        const m = meteors[i];
+        m.y += m.vy;
+
+        if (isColliding(player, m)) {
+          gameOver = true;
+          if (score > bestScore) {
+            bestScore = score;
+            localStorage.setItem('space_dodger_best', bestScore);
+          }
+        }
+
+        if (m.y > canvas.height) {
+          meteors.splice(i, 1);
+          score++;
+          speed += 0.04;
+        }
+      }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Корабль игрока
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.moveTo(player.x + player.w / 2, player.y);
+      ctx.lineTo(player.x + player.w, player.y + player.h);
+      ctx.lineTo(player.x, player.y + player.h);
+      ctx.closePath();
+      ctx.fill();
+
+      // Метеориты
+      for (const m of meteors) {
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.arc(m.x + m.size / 2, m.y + m.size / 2, m.size / 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Счёт
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = 'bold 18px system-ui';
+      ctx.fillText(`Счёт: ${score}`, 16, 30);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '14px system-ui';
+      ctx.fillText(`Рекорд: ${bestScore}`, 16, 52);
+
+      // Экран проигрыша
+      if (gameOver) {
+        ctx.fillStyle = 'rgba(9, 13, 22, 0.78)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.fillStyle = '#f87171';
+        ctx.font = 'bold 30px system-ui';
+        ctx.textAlign = 'center';
+        ctx.fillText('ИГРА ОКОНЧЕНА', canvas.width / 2, canvas.height / 2 - 20);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '18px system-ui';
+        ctx.fillText(`Ваш счёт: ${score}`, canvas.width / 2, canvas.height / 2 + 18);
+
+        ctx.fillStyle = '#7dd3fc';
+        ctx.font = '15px system-ui';
+        ctx.fillText('Нажмите ПРОБЕЛ, чтобы сыграть снова', canvas.width / 2, canvas.height / 2 + 54);
+        ctx.textAlign = 'left';
+      }
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    init();
+    loop();
+  </script>
+</body>
+</html>
